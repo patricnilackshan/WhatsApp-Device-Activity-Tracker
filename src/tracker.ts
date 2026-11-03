@@ -72,6 +72,7 @@ const trackerLogger = new TrackerLogger();
  * Metrics tracked per device for activity monitoring
  */
 interface DeviceMetrics {
+    jid: string;               // Representative JID for display (device may also be seen under LID)
     rttHistory: number[];      // Historical RTT measurements (up to 2000)
     recentRtts: number[];      // Recent RTTs for moving average (last 3)
     state: string;             // Current device state (Online/Standby/Calibrating/Offline)
@@ -104,6 +105,9 @@ export class WhatsAppTracker {
     private probeTimeouts: Map<string, NodeJS.Timeout> = new Map();
     private lastPresence: string | null = null;
     private probeMethod: ProbeMethod = 'delete'; // Default to delete method
+    // Authoritative device list from WhatsApp (USync), independent of who ACKs a probe
+    private knownDevices: Array<{ device: number; jid: string }> = [];
+    private lastDeviceListFetch: number = 0;
     public onUpdate?: (data: any) => void;
 
     constructor(sock: WASocket, targetJid: string, debugMode: boolean = false) {
@@ -116,6 +120,38 @@ export class WhatsAppTracker {
     public setProbeMethod(method: ProbeMethod) {
         this.probeMethod = method;
         trackerLogger.info(`\n🔄 Probe method changed to: ${method === 'delete' ? 'Silent Delete' : 'Reaction'}\n`);
+    }
+
+    /**
+     * Fetch the authoritative list of devices registered to the target account
+     * directly from WhatsApp (USync query), rather than inferring it from which
+     * devices happen to ACK a probe. This is what actually reflects "logged-in
+     * devices" (primary phone + linked companions like WhatsApp Web/Desktop).
+     *
+     * Throttled so we don't spam USync; device lists change rarely.
+     */
+    private async refreshDeviceList(force = false) {
+        const now = Date.now();
+        if (!force && now - this.lastDeviceListFetch < 20000) return;
+        this.lastDeviceListFetch = now;
+
+        try {
+            // useCache=false to get a fresh list; ignoreZeroDevices=false to include the primary
+            const results = await this.sock.getUSyncDevices([this.targetJid], false, false);
+            // Deduplicate by device index (same device can appear under phone-JID and LID)
+            const byIndex = new Map<number, string>();
+            for (const r of results) {
+                if (typeof r.device === 'number' && !byIndex.has(r.device)) {
+                    byIndex.set(r.device, r.jid);
+                }
+            }
+            this.knownDevices = Array.from(byIndex.entries())
+                .sort((a, b) => a[0] - b[0])
+                .map(([device, jid]) => ({ device, jid }));
+            trackerLogger.debug(`[DEVICE-LIST] ${this.knownDevices.length} device(s): ${this.knownDevices.map(d => `${d.device}:${d.jid}`).join(', ')}`);
+        } catch (err) {
+            trackerLogger.debug(`[DEVICE-LIST] USync query failed: ${err}`);
+        }
     }
 
     public getProbeMethod(): ProbeMethod {
@@ -175,11 +211,14 @@ export class WhatsAppTracker {
             trackerLogger.debug('[PRESENCE] Error subscribing to presence:', err);
         }
 
+        // Fetch the real device list up front so the count is correct immediately
+        await this.refreshDeviceList(true);
+
         // Send initial state update
         if (this.onUpdate) {
             this.onUpdate({
                 devices: [],
-                deviceCount: this.trackedJids.size,
+                deviceCount: this.knownDevices.length || this.deviceMetrics.size,
                 presence: this.lastPresence,
                 median: 0,
                 threshold: 0
@@ -197,6 +236,8 @@ export class WhatsAppTracker {
             } catch (err) {
                 logger.error(err, 'Error sending probe');
             }
+            // Periodically refresh the authoritative device list (throttled internally)
+            this.refreshDeviceList().catch(() => {});
             const delay = Math.floor(Math.random() * 100) + 2000;
             await new Promise(resolve => setTimeout(resolve, delay));
         }
@@ -420,14 +461,33 @@ export class WhatsAppTracker {
     }
 
     /**
+     * Derive a stable per-device key from a JID.
+     *
+     * WhatsApp addresses the same physical device under two identity schemes:
+     * the phone-number JID (e.g. "9471...:0@s.whatsapp.net") and the LID
+     * (e.g. "<lid>:0@lid"). Both share the same device-index suffix after ':'
+     * (0 = primary phone, 1/2/... = linked companions). Keying by that index
+     * collapses the phone-JID and LID of one device into a single entry, while
+     * keeping genuinely different devices (different index) separate.
+     * @param jid Device JID
+     */
+    private deviceKey(jid: string): string {
+        const user = jid.split('@')[0];          // "9471...:22" | "<lid>:0" | "9471..."
+        const deviceId = user.includes(':') ? user.split(':')[1] : '0'; // no suffix = primary
+        return `dev:${deviceId}`;
+    }
+
+    /**
      * Mark a device as OFFLINE when no CLIENT ACK is received
      * @param jid Device JID
      * @param timeout Time elapsed before timeout
      */
     private markDeviceOffline(jid: string, timeout: number) {
+        const key = this.deviceKey(jid);
         // Initialize device metrics if not exists
-        if (!this.deviceMetrics.has(jid)) {
-            this.deviceMetrics.set(jid, {
+        if (!this.deviceMetrics.has(key)) {
+            this.deviceMetrics.set(key, {
+                jid,
                 rttHistory: [],
                 recentRtts: [],
                 state: 'OFFLINE',
@@ -435,7 +495,7 @@ export class WhatsAppTracker {
                 lastUpdate: Date.now()
             });
         } else {
-            const metrics = this.deviceMetrics.get(jid)!;
+            const metrics = this.deviceMetrics.get(key)!;
             metrics.state = 'OFFLINE';
             metrics.lastRtt = timeout;
             metrics.lastUpdate = Date.now();
@@ -451,9 +511,11 @@ export class WhatsAppTracker {
      * @param rtt Round-trip time in milliseconds
      */
     private addMeasurementForDevice(jid: string, rtt: number) {
+        const key = this.deviceKey(jid);
         // Initialize device metrics if not exists
-        if (!this.deviceMetrics.has(jid)) {
-            this.deviceMetrics.set(jid, {
+        if (!this.deviceMetrics.has(key)) {
+            this.deviceMetrics.set(key, {
+                jid,
                 rttHistory: [],
                 recentRtts: [],
                 state: 'Calibrating...',
@@ -462,7 +524,7 @@ export class WhatsAppTracker {
             });
         }
 
-        const metrics = this.deviceMetrics.get(jid)!;
+        const metrics = this.deviceMetrics.get(key)!;
 
         // Only add measurements if we actually received a CLIENT ACK (rtt <= 5000ms)
         if (rtt <= 5000) {
@@ -488,7 +550,7 @@ export class WhatsAppTracker {
             metrics.lastUpdate = Date.now();
 
             // Determine new state based on RTT
-            this.determineDeviceState(jid);
+            this.determineDeviceState(key);
         }
         // If rtt > 5000ms, it means timeout - device is already marked as OFFLINE by markDeviceOffline()
 
@@ -499,9 +561,10 @@ export class WhatsAppTracker {
      * Determine device state (Online/Standby/Offline) based on RTT analysis
      * @param jid Device JID
      */
-    private determineDeviceState(jid: string) {
-        const metrics = this.deviceMetrics.get(jid);
+    private determineDeviceState(key: string) {
+        const metrics = this.deviceMetrics.get(key);
         if (!metrics) return;
+        const jid = metrics.jid;
 
         // If device is marked as OFFLINE (no CLIENT ACK received), keep that state
         // Only change back to Online/Standby if we receive new measurements
@@ -551,15 +614,46 @@ export class WhatsAppTracker {
      * Send update to client with current tracking data
      */
     private sendUpdate() {
-        // Build devices array
-        const devices = Array.from(this.deviceMetrics.entries()).map(([jid, metrics]) => ({
-            jid,
-            state: metrics.state,
-            rtt: metrics.lastRtt,
-            avg: metrics.recentRtts.length > 0
-                ? metrics.recentRtts.reduce((a: number, b: number) => a + b, 0) / metrics.recentRtts.length
-                : 0
-        }));
+        const avgOf = (m?: DeviceMetrics) =>
+            m && m.recentRtts.length > 0
+                ? m.recentRtts.reduce((a: number, b: number) => a + b, 0) / m.recentRtts.length
+                : 0;
+
+        // Build the devices array from the authoritative device list (USync), so every
+        // logged-in device (phone + companions) is listed even before it ACKs a probe.
+        // Attach RTT state by matching the device index to collected metrics.
+        // WhatsApp only exposes the device index to contacts, not the OS/app type.
+        // Index 0 is always the primary phone; index >= 1 is a linked companion
+        // (WhatsApp Web / Desktop / companion phone).
+        const kindOf = (index: number) => (index === 0 ? 'Phone' : 'Linked device');
+
+        let devices;
+        if (this.knownDevices.length > 0) {
+            devices = this.knownDevices.map(({ device, jid }) => {
+                const metrics = this.deviceMetrics.get(`dev:${device}`);
+                return {
+                    jid: metrics?.jid ?? jid,
+                    index: device,
+                    kind: kindOf(device),
+                    state: metrics?.state ?? 'Calibrating...',
+                    rtt: metrics?.lastRtt ?? 0,
+                    avg: avgOf(metrics)
+                };
+            });
+        } else {
+            // Fallback: no device list yet (USync not returned) — show whatever ACKed
+            devices = Array.from(this.deviceMetrics.entries()).map(([key, metrics]) => {
+                const index = parseInt(key.replace('dev:', ''), 10) || 0;
+                return {
+                    jid: metrics.jid,
+                    index,
+                    kind: kindOf(index),
+                    state: metrics.state,
+                    rtt: metrics.lastRtt,
+                    avg: avgOf(metrics)
+                };
+            });
+        }
 
         // Calculate global stats for backward compatibility
         const globalMedian = this.calculateGlobalMedian();
@@ -567,7 +661,7 @@ export class WhatsAppTracker {
 
         const data = {
             devices,
-            deviceCount: this.trackedJids.size,
+            deviceCount: this.knownDevices.length || this.deviceMetrics.size,
             presence: this.lastPresence,
             // Global stats for charts
             median: globalMedian,

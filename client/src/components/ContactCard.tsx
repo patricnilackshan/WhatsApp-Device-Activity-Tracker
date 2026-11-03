@@ -16,6 +16,8 @@ interface TrackerData {
 
 interface DeviceInfo {
     jid: string;
+    index?: number;
+    kind?: string;
     state: string;
     rtt: number;
     avg: number;
@@ -138,11 +140,15 @@ export function ContactCard({
                             <div className="w-full pt-4 border-t border-gray-100 mt-4">
                                 <h5 className="text-xs font-semibold text-gray-500 uppercase mb-2">Device States</h5>
                                 <div className="space-y-1">
-                                    {devices.map((device, idx) => (
+                                    {devices.map((device, idx) => {
+                                        const isPhone = device.index === 0 || device.kind === 'Phone';
+                                        const DeviceIcon = isPhone ? Smartphone : Monitor;
+                                        const label = device.kind || `Device ${idx + 1}`;
+                                        return (
                                         <div key={device.jid} className="flex items-center justify-between text-sm py-1">
                                             <div className="flex items-center gap-2">
-                                                <Monitor size={14} className="text-gray-400" />
-                                                <span className="text-gray-600">Device {idx + 1}</span>
+                                                <DeviceIcon size={14} className="text-gray-400" />
+                                                <span className="text-gray-600">{label}</span>
                                             </div>
                                             <span className={clsx(
                                                 "px-2 py-0.5 rounded text-xs font-medium",
@@ -153,7 +159,8 @@ export function ContactCard({
                                                 {device.state}
                                             </span>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}
@@ -186,7 +193,7 @@ export function ContactCard({
                                     <XAxis dataKey="timestamp" hide />
                                     <YAxis domain={['auto', 'auto']} />
                                     <Tooltip
-                                        labelFormatter={(t: number) => new Date(t).toLocaleTimeString()}
+                                        labelFormatter={(t) => new Date(Number(t)).toLocaleTimeString()}
                                         contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                                     />
                                     <Line type="monotone" dataKey="avg" stroke="#3b82f6" strokeWidth={2} dot={false} name="Avg RTT" isAnimationActive={false} />
