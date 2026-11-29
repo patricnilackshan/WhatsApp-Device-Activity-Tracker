@@ -123,10 +123,19 @@ whatsapp-device-activity-tracker/
 │   ├── tracker.ts         # WhatsApp RTT analysis
 │   ├── signal-tracker.ts  # Signal RTT analysis
 │   ├── server.ts          # Backend API (both platforms)
-│   └── index.ts           # CLI interface
-├── client/                # React web interface
+│   ├── index.ts           # CLI interface
+│   └── scripts/
+│       └── init-signal.ts # Starts the signal-cli REST API container
+├── client/                # React web interface (own Dockerfile + nginx.conf)
 ├── docs/HOW_IT_WORKS.md   # Deeper technical explanation
-└── docker-compose.yml
+├── example.png            # UI screenshot
+├── Dockerfile             # Backend image
+├── docker-compose.yml
+├── package.json
+├── tsconfig.json
+├── CONTRIBUTING.md
+├── LICENSE
+└── README.md
 ```
 
 ## How to Protect Yourself
