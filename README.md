@@ -1,168 +1,143 @@
-<h1 align="center">Device Activity Tracker</h1>
-<p align="center">WhatsApp & Signal Activity Tracker via RTT Analysis</p>
+<div align="center">
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Node.js-20+-339933?style=flat&logo=node.js&logoColor=white" alt="Node.js"/>
-  <img src="https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript"/>
-  <img src="https://img.shields.io/badge/React-18+-61DAFB?style=flat&logo=react&logoColor=black" alt="React"/>
-  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License MIT"/>
-</p>
+# Device Activity Tracker
 
-> ⚠️ **DISCLAIMER**: Proof-of-concept for educational and security research purposes only. Demonstrates privacy vulnerabilities in WhatsApp and Signal.
+A proof-of-concept that infers WhatsApp and Signal device activity by measuring the round-trip time of silent delivery receipts.
+
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
+
+</div>
+
+> **Disclaimer:** Proof-of-concept for educational and security-research purposes only. It demonstrates a real privacy vulnerability in WhatsApp and Signal. See the full disclaimer below.
 
 ## Overview
 
-This project implements the research from the paper **"Careless Whisper: Exploiting Silent Delivery Receipts to Monitor Users on Mobile Instant Messengers"** by Gabriel K. Gegenhuber, Maximilian Günther, Markus Maier, Aljosha Judmayer, Florian Holzbauer, Philipp É. Frenzel, and Johanna Ullrich (University of Vienna & SBA Research).
+This project implements the attack described in the paper *"Careless Whisper: Exploiting Silent Delivery Receipts to Monitor Users on Mobile Instant Messengers"* (Gegenhuber et al., University of Vienna & SBA Research). By sending silent probe messages and measuring the Round-Trip Time (RTT) until a client acknowledgement is received, the tool infers whether a target device is actively in use or idle — a side channel that leaks activity patterns over time and demonstrates a significant messaging-app privacy weakness.
 
-**What it does:** By measuring Round-Trip Time (RTT) of WhatsApp message delivery receipts, this tool can detect:
-- When a user is actively using their device (low RTT)
-- When the device is in standby/idle mode (higher RTT)
-- Potential location changes (mobile data vs. WiFi)
+**What it detects:**
+- When a device is actively in use (low RTT) vs. standby/idle (higher RTT)
+- Potential network changes (e.g. mobile data vs. WiFi)
 - Activity patterns over time
-
-**Security implications:** This demonstrates a significant privacy vulnerability in messaging apps that can be exploited for surveillance.
 
 ## Example
 
-![WhatsApp Activity Tracker Interface](example.png)
+![Device Activity Tracker Interface](example.png)
 
-The web interface shows real-time RTT measurements, device state detection, and activity patterns.
+The web interface shows real-time RTT measurements, device-state detection, and activity patterns.
 
-## Installation
+## Features
 
+- RTT-based activity detection for both WhatsApp and Signal
+- Two probe methods: **Delete** (default) and **Reaction**, both targeting a non-existent message ID
+- Dynamic threshold (90% of the median RTT) that adapts to network conditions
+- Web dashboard (React) plus a CLI mode (WhatsApp only)
+- Dockerized deployment via `docker compose`
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Backend | Node.js 20+, TypeScript, Express, Socket.IO |
+| WhatsApp integration | @whiskeysockets/baileys |
+| Frontend | React, Tailwind CSS |
+| Deployment | Docker, docker compose, Nginx |
+
+## Getting Started
+
+### Prerequisites
+- Node.js 20+ and npm
+- A WhatsApp account (for the WhatsApp tracker)
+- Docker (optional, for the containerized workflow)
+
+### Installation
 ```bash
-# Clone repository
-git clone https://github.com/gommzystudio/device-activity-tracker.git
-cd device-activity-tracker
-
-# Install dependencies
+git clone https://github.com/patricnilackshan/whatsapp-device-activity-tracker.git
+cd whatsapp-device-activity-tracker
 npm install
 cd client && npm install && cd ..
 ```
 
-**Requirements:** Node.js 20+, npm, WhatsApp account
-
-## Usage
-
-### Docker (Recommended)
-
-The easiest way to run the application is using Docker:
-
+### Run with Docker (recommended)
 ```bash
-# Copy environment template
-cp .env.example .env
-
-# (Optional) Customize ports in .env file
-# BACKEND_PORT=3001
-# CLIENT_PORT=3000
-
-# Build and start containers
+cp .env.example .env     # optionally customize ports
 docker compose up --build
 ```
+- Frontend: http://localhost:3000 (or your `CLIENT_PORT`)
+- Backend: http://localhost:3001 (or your `BACKEND_PORT`)
 
-The application will be available at:
-- Frontend: [http://localhost:3000](http://localhost:3000) (or your configured `CLIENT_PORT`)
-- Backend: [http://localhost:3001](http://localhost:3001) (or your configured `BACKEND_PORT`)
+Stop with `docker compose down`.
 
-To stop the containers:
+### Manual setup
 ```bash
-docker compose down
+npm run start:server   # Terminal 1 — backend
+npm run start:client   # Terminal 2 — frontend
 ```
+Open http://localhost:3000, scan the QR code with WhatsApp, then enter the phone number to track.
 
-### Manual Setup
-
-#### Web Interface
-
-```bash
-# Terminal 1: Start backend
-npm run start:server
-
-# Terminal 2: Start frontend
-npm run start:client
-```
-
-Open `http://localhost:3000`, scan QR code with WhatsApp, then enter phone number to track (e.g., `491701234567`).
-
-### CLI Interface (only WhatsApp)
-
+### CLI mode (WhatsApp only)
 ```bash
 npm start
 ```
 
-Follow prompts to authenticate and enter target number.
+### Configuration
 
-**Example Output:**
+| Variable | Purpose |
+|----------|---------|
+| `BACKEND_PORT` | Backend server port (default 3001) |
+| `CLIENT_PORT` | Frontend port (default 3000) |
+| `SIGNAL_API_URL` | URL of the Signal API server (for Signal tracking) |
+| `BACKEND_URL` | Backend base URL used by the client |
+| `NODE_ENV` | Node environment |
 
+## Usage
+
+Example CLI output:
 ```
 ╔════════════════════════════════════════════════════════════════╗
-║ 🟡 Device Status Update - 09:41:51                             ║
+║ Device Status Update - 09:41:51                                ║
 ╠════════════════════════════════════════════════════════════════╣
-║ JID:        ***********@lid                                    ║
 ║ Status:     Standby                                            ║
-║ RTT:        1104ms                                             ║
-║ Avg (3):    1161ms                                             ║
-║ Median:     1195ms                                             ║
-║ Threshold:  1075ms                                             ║
+║ RTT:        1104ms   Avg(3): 1161ms   Median: 1195ms          ║
+║ Threshold:  1075ms                                            ║
 ╚════════════════════════════════════════════════════════════════╝
 ```
-
-- **🟢 Online**: Device is actively being used (RTT below threshold)
-- **🟡 Standby**: Device is idle/locked (RTT above threshold)
-- **🔴 Offline**: Device is offline or unreachable (no CLIENT ACK received)
+- **Online:** actively used (RTT below threshold)
+- **Standby:** idle/locked (RTT above threshold)
+- **Offline:** unreachable (no client ACK received)
 
 ## How It Works
 
-The tracker sends probe messages and measures the Round-Trip Time (RTT) to detect device activity. Two probe methods are available:
-
-### Probe Methods
-
-| Method | Description                                                                                                     |
-|--------|-----------------------------------------------------------------------------------------------------------------|
-| **Delete** (Default) | Sends a "delete" request for a non-existent message ID.                                                         |
-| **Reaction** | Sends a reaction emoji to a non-existent message ID. |
-
-### Detection Logic
-
-The time between sending the probe message and receiving the CLIENT ACK (Status 3) is measured as RTT. Device state is detected using a dynamic threshold calculated as 90% of the median RTT: values below the threshold indicate active usage, values above indicate standby mode. Measurements are stored in a history and the median is continuously updated to adapt to different network conditions.
-
-### Switching Probe Methods
-
-In the web interface, you can switch between probe methods using the dropdown in the control panel. In CLI mode, the delete method is used by default.
-
-## Common Issues
-
-- **Not Connecting to WhatsApp**: Delete the `auth_info_baileys/` folder and re-scan the QR code.
+The tracker sends a probe (a delete request or a reaction to a non-existent message ID) and measures the time until the CLIENT ACK (Status 3) returns. That interval is the RTT. A dynamic threshold — 90% of the median of recorded RTTs — classifies each measurement as active or standby, and the median is continuously updated to adapt to network conditions.
 
 ## Project Structure
 
 ```
-device-activity-tracker/
+whatsapp-device-activity-tracker/
 ├── src/
-│   ├── tracker.ts         # WhatsApp RTT analysis logic
-│   ├── signal-tracker.ts  # Signal RTT analysis logic
-│   ├── server.ts          # Backend API server (both platforms)
+│   ├── tracker.ts         # WhatsApp RTT analysis
+│   ├── signal-tracker.ts  # Signal RTT analysis
+│   ├── server.ts          # Backend API (both platforms)
 │   └── index.ts           # CLI interface
 ├── client/                # React web interface
-└── package.json
+├── docs/HOW_IT_WORKS.md   # Deeper technical explanation
+└── docker-compose.yml
 ```
 
 ## How to Protect Yourself
 
-The most effective mitigation is to enable “Block unknown account messages” in WhatsApp under
-Settings → Privacy → Advanced.
+The most effective mitigation is enabling **Settings → Privacy → Advanced → "Block unknown account messages"** in WhatsApp, which limits an attacker's ability to spam probes from unknown numbers. Disabling read receipts helps with regular messages but does **not** stop this attack. As documented by the original authors, the vulnerability remained exploitable in WhatsApp and Signal at the time of writing.
 
-This setting may reduce an attacker’s ability to spam probe reactions from unknown numbers, because WhatsApp blocks high-volume messages from unknown accounts.
-However, WhatsApp does not disclose what “high volume” means, so this does not fully prevent an attacker from sending a significant number of probe reactions before rate-limiting kicks in.
+## Disclaimer
 
-Disabling read receipts helps with regular messages but does not protect against this specific attack. As of December 2025, this vulnerability remains exploitable in WhatsApp and Signal.
+For educational and security-research purposes only. Never track anyone without their explicit consent — doing so may violate privacy laws. Authentication data (`auth_info_baileys/`) is stored locally and must never be committed to version control. Use responsibly.
 
-## Ethical & Legal Considerations
+## Credits
 
-⚠️ For research and educational purposes only. Never track people without explicit consent - this may violate privacy laws. Authentication data (`auth_info_baileys/`) is stored locally and must never be committed to version control.
-
-## Citation
-
-Based on research by Gegenhuber et al., University of Vienna & SBA Research:
+This repository is a fork of [gommzystudio/device-activity-tracker](https://github.com/gommzystudio/device-activity-tracker), built on [@whiskeysockets/baileys](https://github.com/WhiskeySockets/Baileys). The underlying technique is based on research by Gegenhuber et al.:
 
 ```bibtex
 @inproceedings{gegenhuber2024careless,
@@ -175,15 +150,8 @@ Based on research by Gegenhuber et al., University of Vienna & SBA Research:
 
 ## License
 
-MIT License - See LICENSE file.
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.
 
-Built with [@whiskeysockets/baileys](https://github.com/WhiskeySockets/Baileys)
+## Author
 
----
-
-**Use responsibly. This tool demonstrates real security vulnerabilities that affect millions of users.**
-
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=gommzystudio/device-activity-tracker&type=date&legend=top-left)](https://www.star-history.com/#gommzystudio/device-activity-tracker&type=date&legend=top-left)
+**Patric Nilackshan** — [GitHub](https://github.com/patricnilackshan) · [LinkedIn](https://linkedin.com/in/patricnilackshan)
