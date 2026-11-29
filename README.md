@@ -111,6 +111,8 @@ Example CLI output:
 
 ## How It Works
 
+See [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md) for the full technical explanation.
+
 The tracker sends a probe (a delete request or a reaction to a non-existent message ID) and measures the time until the CLIENT ACK (Status 3) returns. That interval is the RTT. A dynamic threshold — 90% of the median of recorded RTTs — classifies each measurement as active or standby, and the median is continuously updated to adapt to network conditions.
 
 ## Project Structure
@@ -134,6 +136,14 @@ The most effective mitigation is enabling **Settings → Privacy → Advanced �
 ## Disclaimer
 
 For educational and security-research purposes only. Never track anyone without their explicit consent — doing so may violate privacy laws. Authentication data (`auth_info_baileys/`) is stored locally and must never be committed to version control. Use responsibly.
+
+## My Contributions
+
+This fork extends the upstream project with:
+
+- **Accurate multi-device counting** (`src/tracker.ts`): the upstream tracker double-counted a phone that appears under both its phone-number JID and its LID, and missed linked companion devices that never reply. Metrics are now de-duplicated by device index, so both identities of the same device collapse into one entry while real companions stay separate.
+- **Device labelling in the UI** (`client/src/components/ContactCard.tsx`): devices are shown as *Phone* (index 0) or *Linked device* (index ≥ 1). Also fixed a type error in the Recharts tooltip `labelFormatter`.
+- **Technical write-up** ([`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md)): a guide to probes, RTT measurement, device counting, WhatsApp transport and stanzas, Noise vs Signal protocol layers, and the pairing flow.
 
 ## Credits
 
