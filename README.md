@@ -55,8 +55,8 @@ The web interface shows real-time RTT measurements, device-state detection, and 
 
 ### Installation
 ```bash
-git clone https://github.com/patricnilackshan/whatsapp-device-activity-tracker.git
-cd whatsapp-device-activity-tracker
+git clone https://github.com/patricnilackshan/WhatsApp-Device-Activity-Tracker.git
+cd WhatsApp-Device-Activity-Tracker
 npm install
 cd client && npm install && cd ..
 ```
@@ -118,7 +118,7 @@ The tracker sends a probe (a delete request or a reaction to a non-existent mess
 ## Project Structure
 
 ```
-whatsapp-device-activity-tracker/
+WhatsApp-Device-Activity-Tracker/
 ├── src/
 │   ├── tracker.ts         # WhatsApp RTT analysis
 │   ├── signal-tracker.ts  # Signal RTT analysis
